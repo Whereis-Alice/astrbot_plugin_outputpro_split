@@ -23,6 +23,7 @@ from astrbot.api.message_components import (
 )
 
 from .content import MentionText, has_payload, materialize_mentions
+from .magpie_markdown import prepare_images, requests_markdown
 
 if TYPE_CHECKING:
     from .config import PluginConfig
@@ -183,13 +184,23 @@ class OfficialSupport:
         limit = max(0, int(self.cfg.max_text_segments))
         if not limit or len(segments) <= limit:
             return segments
-        tail = []
-        for segment in segments[limit - 1 :]:
-            if tail:
-                tail.append(Plain(text="\n"))
-            tail.extend(segment)
-        self.trace("限制文本分段：%s -> %s；媒体仍逐条保留", len(segments), limit)
-        return segments[: limit - 1] + [tail]
+        limited = []
+        text_count = 0
+        previous_was_text = False
+        for segment in segments:
+            pure_text = all(isinstance(c, (Plain, At, AtAll, Reply)) for c in segment)
+            if pure_text:
+                text_count += 1
+            if pure_text and text_count > limit and previous_was_text:
+                limited[-1].append(Plain(text="\n"))
+                limited[-1].extend(segment)
+            else:
+                limited.append(list(segment))
+            previous_was_text = pure_text
+        self.trace(
+            "限制相邻文本分段：%s -> %s；不跨媒体段合并", len(segments), len(limited)
+        )
+        return limited
 
     async def prepare(self, ctx: "OutContext") -> list:
         prepared = []
@@ -250,7 +261,7 @@ class OfficialSupport:
             else:
                 prepared.append(component)
         materialize_mentions(prepared)
-        return prepared
+        return prepare_images(ctx.event, prepared)
 
     def message(self, ctx: "OutContext", chain: list) -> MessageChain:
         result = getattr(ctx.event, "get_result", lambda: None)()
@@ -258,7 +269,10 @@ class OfficialSupport:
         packet.use_t2i_ = getattr(result, "use_t2i_", None)
         packet.use_markdown_ = getattr(result, "use_markdown_", None)
         mode = self.cfg.message_format
-        if mode in {"plain", "markdown"}:
+        if requests_markdown(ctx.event):
+            packet.use_markdown_ = True
+            packet.use_t2i_ = False
+        elif mode in {"plain", "markdown"}:
             packet.use_markdown_ = mode == "markdown"
         return packet
 
@@ -318,7 +332,10 @@ class OfficialSupport:
         ReplyStep.commit_reply(ctx)
         ctx.chain[:] = await self.prepare(ctx)
         result = getattr(ctx.event, "get_result", lambda: None)()
-        if result is not None and self.cfg.message_format in {"plain", "markdown"}:
+        if result is not None and requests_markdown(ctx.event):
+            result.use_markdown_ = True
+            result.use_t2i_ = False
+        elif result is not None and self.cfg.message_format in {"plain", "markdown"}:
             result.use_markdown_ = self.cfg.message_format == "markdown"
         return True
 

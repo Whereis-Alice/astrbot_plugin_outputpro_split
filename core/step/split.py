@@ -20,6 +20,7 @@ from astrbot.api.message_components import (
 from ..config import PluginConfig
 from ..content import MentionText, has_payload, materialize_mentions, visible_text
 from ..model import OutContext, StepName, StepResult
+from ..magpie_markdown import registered_image
 from ..official import OFFICIAL_PLATFORMS, is_official, official_support
 from .base import BaseStep
 from .reply import ReplyStep
@@ -42,6 +43,7 @@ STRATEGY_ALIASES = {
 STEALER_IMAGE_MARKERS = (
     "astrbot_plugin_stealer",
     "plugin_stealer",
+    "astrbot_plugin_meme_magpie",
 )
 
 
@@ -420,7 +422,7 @@ class SplitStep(BaseStep):
             return StepResult()
 
         self._clean_chain_before(ctx.chain)
-        segments = self._split_chain(ctx.chain, self.cfg.max_count)
+        segments = self._split_chain(ctx.chain, self.cfg.max_count, event=ctx.event)
         self._postprocess_segments(segments)
         segments = [segment for segment in segments if not segment.is_empty]
 
@@ -647,8 +649,21 @@ class SplitStep(BaseStep):
             return self._normalize_strategy(self.cfg.face_strategy, "inline")
         return self._normalize_strategy(self.cfg.other_media_strategy, "follow_next")
 
-    def _append_component(self, builder: SegmentBuilder, comp: BaseMessageComponent) -> None:
+    def _append_component(
+        self, builder: SegmentBuilder, comp: BaseMessageComponent, *, event=None,
+    ) -> None:
         strategy = self._component_strategy(comp)
+
+        if (
+            strategy == "inline" and isinstance(comp, Image)
+            and registered_image(event, comp)
+            and not builder.current.components and builder.segments
+            and builder.segments[-1].text.strip()
+        ):
+            # A trailing full stop may have already flushed the last sentence.
+            # The opted-in Markdown meme still belongs below that sentence.
+            builder.append_to_previous(comp)
+            return
 
         if strategy == "standalone":
             builder.flush()
@@ -675,13 +690,14 @@ class SplitStep(BaseStep):
         self,
         chain: list[BaseMessageComponent],
         max_count: int | None = None,
+        *, event=None,
     ) -> list[Segment]:
         builder = SegmentBuilder()
         count = self.cfg.max_count if max_count is None else max_count
 
         for comp in chain:
             if isinstance(comp, MentionText):
-                self._append_component(builder, comp)
+                self._append_component(builder, comp, event=event)
                 continue
             if isinstance(comp, Plain):
                 text = comp.text or ""
@@ -697,6 +713,6 @@ class SplitStep(BaseStep):
                         builder.flush()
                 continue
 
-            self._append_component(builder, comp)
+            self._append_component(builder, comp, event=event)
 
         return builder.finalize()

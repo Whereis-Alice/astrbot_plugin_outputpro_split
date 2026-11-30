@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 from types import SimpleNamespace
 
@@ -80,6 +81,31 @@ def test_explicit_standalone_meme_keeps_own_markdown_message(tmp_path):
         assert len(chains) == 2
         assert text(chains[0]) == "文字。"
         assert text(chains[-1]).startswith("\n\n![表情")
+
+    asyncio.run(scenario())
+
+
+def test_official_direct_markdown_image_logs_component_without_media_url(tmp_path, caplog):
+    async def scenario():
+        caplog.set_level(logging.INFO, logger="astrbot")
+        event = OfficialEvent()
+        path = tmp_path / "astrbot_plugin_meme_magpie" / "emoji.png"
+        entry = register(event, path)
+        config = make_config("split")
+        config.split.face_strategy = "单独"
+        ctx = make_context(event, [Image(file=str(path)), Plain(text="最后一句。")])
+
+        assert await Pipeline(config).run(ctx)
+
+        chains = output_chains(event, ctx)
+        assert len(chains) == 2
+        assert entry["url"] in text(chains[0])
+        assert text(chains[1]) == "最后一句。"
+        records = [r for r in caplog.records if "准备发送第" in r.getMessage()]
+        assert [r.getMessage() for r in records] == [
+            "[OutputProSplit] 准备发送第1/2段 - Alice Smith/42: [Image]"
+        ]
+        assert entry["url"] not in caplog.text
 
     asyncio.run(scenario())
 

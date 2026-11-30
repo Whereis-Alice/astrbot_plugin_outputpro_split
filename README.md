@@ -136,6 +136,8 @@ v2.4.0 起支持 `qq_official`（WebSocket）和 `qq_official_webhook`。以下�
 
 ## 诊断日志
 
+分段回复的前几段由插件直接发送，后台会显示 `[OutputProSplit] 准备发送第1/2段` 一类的 INFO 日志，其中包含段号和内容摘要。最后一段交给 AstrBot 发送，显示在 `Prepare to send` 中。若分段与 meme 神偷配合，情绪分析日志显示的是分段前的回复预览。
+
 排查配置未生效时，可临时开启 `pipeline.debug_logging`。插件会在 AstrBot 后台以 INFO 级别记录每个管道步骤，以及文本清理的阈值、正则、命中内容和清理前后预览。日志可能包含回复正文，问题确认后建议关闭。
 
 文本清理仅处理长度小于 `clean.text_threshold` 的文本。默认阈值为 `150`，长回复即使正则正确也会跳过；开启诊断日志后会明确显示 `len >= threshold`。

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -448,15 +449,45 @@ def test_quote_is_not_repeated_when_prefix_moves_past_image():
     asyncio.run(scenario())
 
 
-def test_failed_first_segment_does_not_consume_final_quote():
+def test_direct_segment_is_logged_before_sending_with_diagnostics_disabled(caplog):
+    async def scenario():
+        caplog.set_level(logging.INFO, logger="astrbot")
+        event = Event("anchor")
+        config = make_config("split")
+        ctx = make_context(event, [Plain(text="这是独立发出的第一段。最后一句。")])
+        records_at_send = []
+
+        async def send(_session, _message):
+            records_at_send.extend(r for r in caplog.records if "准备发送第" in r.getMessage())
+            return True
+
+        config.context.send_message.side_effect = send
+        assert await Pipeline(config).run(ctx)
+        config.context.send_message.assert_awaited_once()
+        assert [r.getMessage() for r in records_at_send] == [
+            "[OutputProSplit] 准备发送第1/2段 - Alice Smith/42: 这是独立发出的第一段。"
+        ]
+        assert records_at_send[0].category == "user_chat"
+        assert ctx.chain[0].text == "最后一句。"
+        assert "最后一句。" not in caplog.text
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("network failed"), False])
+def test_failed_first_segment_does_not_consume_final_quote(failure, caplog):
     async def scenario():
         event = observe(Event("anchor"))
         observe(Event("inserted"))
         config = make_config("reply", "split")
-        config.context.send_message.side_effect = RuntimeError("network failed")
+        if failure is False:
+            config.context.send_message.return_value = False
+        else:
+            config.context.send_message.side_effect = failure
         ctx = make_context(event, [Plain(text="第一句。最后一句。")])
         await Pipeline(config).run(ctx)
         assert isinstance(ctx.chain[0], Reply)
+        assert "第1/2段发送失败" in caplog.text
 
     asyncio.run(scenario())
 

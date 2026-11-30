@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## v2.4.2
+
+- 直接发送的前几段现在会在后台以 INFO 记录段号和内容摘要，尾段仍由 AstrBot 记录 `Prepare to send`。支持 OneBot、Telegram 和 QQ 官方等分段平台。
+- 会话发送找不到匹配平台时记录段号和失败原因，引用机会保留给后续段。
+
 ## v2.4.1
 
 - 兼容 meme神偷的官方 QQ 原生 Markdown 图文：标准图片组件先参与文字分段，再把已登记的图片转换成 Markdown 图片引用，使正文在上、表情在下；支持官方 `qqbot-media://image/v1/` 素材和安全 HTTP(S) 图片地址。

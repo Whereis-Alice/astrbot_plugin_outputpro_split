@@ -18,7 +18,13 @@ from astrbot.api.message_components import (
 )
 
 from ..config import PluginConfig
-from ..content import MentionText, has_payload, materialize_mentions, visible_text
+from ..content import (
+    MentionText,
+    has_payload,
+    log_segment_send,
+    materialize_mentions,
+    visible_text,
+)
 from ..model import OutContext, StepName, StepResult
 from ..magpie_markdown import registered_image
 from ..official import OFFICIAL_PLATFORMS, is_official, official_support
@@ -447,10 +453,13 @@ class SplitStep(BaseStep):
                 await self._refresh_reply(segment_ctx)
                 ctx.reply_include_at = segment_ctx.reply_include_at
                 materialize_mentions(segment.components)
-                await self.plugin_config.context.send_message(
+                log_segment_send(ctx.event, segment.components, idx, len(segments))
+                sent = await self.plugin_config.context.send_message(
                     ctx.event.unified_msg_origin,
                     MessageChain(segment.components),
                 )
+                if sent is False:
+                    raise RuntimeError("未找到匹配的会话平台")
                 ReplyStep.commit_reply(segment_ctx)
                 delay = self._calc_delay(segment.text)
                 if self.cfg.show_typing:
@@ -458,7 +467,7 @@ class SplitStep(BaseStep):
                 else:
                     await asyncio.sleep(delay)
             except Exception as exc:
-                logger.error("[OutputProSplit] 第%s段发送失败: %s", idx, exc)
+                logger.error("[OutputProSplit] 第%s/%s段发送失败: %s", idx, len(segments), exc)
 
         ctx.chain.clear()
         ctx.chain.extend(segments[-1].components)

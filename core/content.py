@@ -1,6 +1,8 @@
 import re
 from collections.abc import Iterable
 
+from astrbot.api import logger
+from astrbot.api.event import AstrMessageEvent
 from astrbot.api.message_components import At, AtAll, BaseMessageComponent, Plain, Reply
 
 AT_HEAD_RE = re.compile(
@@ -33,6 +35,31 @@ def has_payload(chain: Iterable[BaseMessageComponent]) -> bool:
         if not isinstance(component, Plain) or visible_text(component.text):
             return True
     return False
+
+
+def log_segment_send(
+    event: AstrMessageEvent,
+    chain: Iterable[BaseMessageComponent],
+    number: int,
+    total: int,
+) -> None:
+    """Log the segment handed directly to the adapter before Core sends the tail."""
+    summary = "".join(
+        (component.text or "") if isinstance(component, Plain) else f" [{type(component).__name__}] "
+        for component in chain
+    )
+    summary = " ".join(summary.split())
+    if len(summary) > 160:
+        summary = summary[:160] + "…"
+    logger.info(
+        "[OutputProSplit] 准备发送第%s/%s段 - %s/%s: %s",
+        number,
+        total,
+        event.get_sender_name(),
+        event.get_sender_id(),
+        summary,
+        extra={"category": "user_chat"},
+    )
 
 
 def remove_mentions(chain: list[BaseMessageComponent]) -> None:

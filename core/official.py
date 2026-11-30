@@ -22,7 +22,7 @@ from astrbot.api.message_components import (
     Video,
 )
 
-from .content import MentionText, has_payload, materialize_mentions
+from .content import MentionText, has_payload, log_segment_send, materialize_mentions
 from .magpie_markdown import prepare_images, requests_markdown
 
 if TYPE_CHECKING:
@@ -296,6 +296,8 @@ class OfficialSupport:
             ctx.reply_include_at = segment_ctx.reply_include_at
             try:
                 prepared = await self.prepare(segment_ctx)
+                # The unconverted chain keeps registered Markdown images out of the text preview.
+                log_segment_send(ctx.event, segment_ctx.chain, index + 1, len(packets))
                 # Session sends can select a newer cached msg_id; keep the triggering event.
                 await ctx.event.send(self.message(ctx, prepared))
             except Exception as exc:  # noqa: BLE001 - adapter exceptions vary by SDK version

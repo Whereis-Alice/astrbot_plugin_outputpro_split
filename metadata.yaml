@@ -2,6 +2,6 @@ name: astrbot_plugin_outputpro_split
 display_name: 爱丽丝的输出管理
 desc: 清理、分段和整理 AstrBot 回复，并按平台能力处理艾特、引用及媒体。
 help: 安装后在配置页按功能分组启用需要的输出步骤。
-version: v2.5.1
+version: v2.5.2
 author: Huli3
 repo: https://github.com/Whereis-Alice/astrbot_plugin_outputpro_split

@@ -64,14 +64,38 @@ class OfficialSupport:
         self._at_support: dict[type, bool] = {}
         self._warnings: set[str] = set()
         self._temp_images: set[str] = set()
+        self._temp_cleanup_tasks: set[asyncio.Task] = set()
+
+    def _schedule_temp_cleanup(self, path: str) -> None:
+        self._temp_images.add(path)
+        task = asyncio.create_task(self._remove_temp_image_later(path))
+        self._temp_cleanup_tasks.add(task)
+        task.add_done_callback(self._temp_cleanup_tasks.discard)
+
+    async def _remove_temp_image_later(self, path: str) -> None:
+        try:
+            await asyncio.sleep(300)
+            await asyncio.to_thread(Path(path).unlink, missing_ok=True)
+        except asyncio.CancelledError:
+            raise
+        except OSError as exc:
+            logger.warning("[OutputProSplit][QQOfficial] 清理临时图片失败: %s", exc)
+        finally:
+            self._temp_images.discard(path)
 
     async def terminate(self) -> None:
-        for path in self._temp_images:
+        tasks = list(self._temp_cleanup_tasks)
+        paths = list(self._temp_images)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        for path in paths:
             try:
                 await asyncio.to_thread(Path(path).unlink, missing_ok=True)
             except OSError as exc:
                 logger.warning("[OutputProSplit][QQOfficial] 清理临时图片失败: %s", exc)
-        self._temp_images.clear()
+        self._temp_images.difference_update(paths)
 
     def trace(self, message: str, *args) -> None:
         if self.config.pipeline.debug_logging:
@@ -257,7 +281,7 @@ class OfficialSupport:
                     if callable(tracker):
                         tracker(path)
                     else:
-                        self._temp_images.add(path)
+                        self._schedule_temp_cleanup(path)
             else:
                 prepared.append(component)
         materialize_mentions(prepared)

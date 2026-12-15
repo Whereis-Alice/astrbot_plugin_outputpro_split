@@ -1,6 +1,7 @@
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 from enum import Enum
+from time import monotonic
 from typing import Any
 
 from astrbot.core.message.components import BaseMessageComponent
@@ -13,6 +14,7 @@ REPLY_EVENT_SEQUENCE_EXTRA = "_outputpro_split_reply_event_sequence"
 class GroupState(BaseModel):
     gid: str
     """群号"""
+    last_active_at: float = Field(default_factory=monotonic, exclude=True)
     bot_msgs: deque = Field(default_factory=lambda: deque(maxlen=5))
     """Bot消息缓存"""
     msg_queue: deque[str] = Field(default_factory=lambda: deque(maxlen=20))
@@ -56,21 +58,41 @@ class StateManager:
     """内存状态管理"""
 
     _groups: dict[str | tuple[str, str, str], GroupState] = {}
+    _last_cleanup_at: float = 0.0
+    _idle_ttl_seconds: float = 86400
+    _cleanup_interval_seconds: float = 300
+
+    @classmethod
+    def _get_or_create(
+        cls, key: str | tuple[str, str, str], group_id: str
+    ) -> GroupState:
+        now = monotonic()
+        if now - cls._last_cleanup_at >= cls._cleanup_interval_seconds:
+            stale_keys = [
+                old_key
+                for old_key, state in cls._groups.items()
+                if now - state.last_active_at >= cls._idle_ttl_seconds
+            ]
+            for old_key in stale_keys:
+                cls._groups.pop(old_key, None)
+            cls._last_cleanup_at = now
+
+        state = cls._groups.get(key)
+        if state is None:
+            state = cls._groups[key] = GroupState(gid=group_id)
+        state.last_active_at = now
+        return state
 
     @classmethod
     def get_event_group(cls, event: AstrMessageEvent) -> GroupState:
         group_id = str(event.get_group_id() or "")
         target = f"group:{group_id}" if group_id else f"private:{event.get_sender_id()}"
         key = (str(event.get_platform_id()), str(event.get_self_id()), target)
-        if key not in cls._groups:
-            cls._groups[key] = GroupState(gid=group_id)
-        return cls._groups[key]
+        return cls._get_or_create(key, group_id)
 
     @classmethod
     def get_group(cls, gid: str) -> GroupState:
-        if gid not in cls._groups:
-            cls._groups[gid] = GroupState(gid=gid)
-        return cls._groups[gid]
+        return cls._get_or_create(gid, gid)
 
 
 @dataclass

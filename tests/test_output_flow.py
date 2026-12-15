@@ -223,6 +223,64 @@ def test_legacy_zero_width_at_prefix_does_not_become_a_bubble():
     asyncio.run(scenario())
 
 
+def test_split_send_failure_stops_following_segments_and_clears_final_result():
+    async def scenario():
+        event = observe(Event("anchor"))
+        config = make_config("split")
+        config.split.split_re = re.compile(r"[。]+")
+        config.context.send_message = AsyncMock(return_value=False)
+        ctx = make_context(event, [Plain(text="第一句。第二句。第三句。")])
+
+        result = await Pipeline(config).run(ctx)
+
+        assert result is False
+        config.context.send_message.assert_awaited_once()
+        assert ctx.chain == []
+
+    asyncio.run(scenario())
+
+
+def test_idle_group_states_expire_without_evicting_active_groups(monkeypatch):
+    from time import monotonic
+
+    stale = StateManager.get_group("stale")
+    active = StateManager.get_group("active")
+    stale.last_active_at = monotonic() - StateManager._idle_ttl_seconds - 1
+    StateManager._last_cleanup_at = 0
+
+    assert StateManager.get_group("active") is active
+    assert "stale" not in StateManager._groups
+    assert "active" in StateManager._groups
+
+
+def test_pipeline_steps_migrate_from_labeled_values_to_checkbox_values():
+    schema = json.loads(
+        (Path(__file__).parents[1] / "_conf_schema.json").read_text(encoding="utf-8")
+    )
+    data = {
+        section: {key: value["default"] for key, value in node["items"].items()}
+        for section, node in schema.items()
+    }
+    data["pipeline"]["steps"] = ["split(分段回复)", "clean(文本清理)"]
+    data["pipeline"]["llm_steps"] = ["split(分段回复)"]
+
+    class PersistingConfig(dict):
+        def __init__(self, value):
+            super().__init__(value)
+            self.save_count = 0
+
+        def save_config(self):
+            self.save_count += 1
+
+    config_data = PersistingConfig(data)
+    config = PluginConfig(config_data, SimpleNamespace(get_config=dict))
+
+    assert config.pipeline.steps == ["split", "clean"]
+    assert config.pipeline.llm_steps == ["split"]
+    assert config_data.save_count == 1
+    assert config_data["pipeline"]["steps"] == ["split", "clean"]
+
+
 @pytest.mark.parametrize("steps", [("at", "reply"), ("reply", "at")])
 @pytest.mark.parametrize("include_at", [False, True])
 @pytest.mark.parametrize("at_str", [False, True])
@@ -485,8 +543,10 @@ def test_failed_first_segment_does_not_consume_final_quote(failure, caplog):
         else:
             config.context.send_message.side_effect = failure
         ctx = make_context(event, [Plain(text="第一句。最后一句。")])
-        await Pipeline(config).run(ctx)
-        assert isinstance(ctx.chain[0], Reply)
+        result = await Pipeline(config).run(ctx)
+        assert result is False
+        assert ctx.chain == []
+        config.context.send_message.assert_awaited_once()
         assert "第1/2段发送失败" in caplog.text
 
     asyncio.run(scenario())

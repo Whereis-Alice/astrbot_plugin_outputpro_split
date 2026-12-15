@@ -115,9 +115,17 @@ class PipelineConfig(ConfigNode):
 
     def __init__(self, data: MutableMapping[str, Any]):
         data.setdefault("debug_logging", False)
+        for key in ("steps", "llm_steps"):
+            values = data.get(key)
+            if isinstance(values, list):
+                normalized = [
+                    str(value).split("(", 1)[0].strip() for value in values
+                ]
+                if normalized != values:
+                    data[key] = normalized
         super().__init__(data)
-        self._steps = [name.split("(", 1)[0].strip() for name in self.steps]
-        self._llm_steps = [name.split("(", 1)[0].strip() for name in self.llm_steps]
+        self._steps = list(self.steps)
+        self._llm_steps = list(self.llm_steps)
 
     def is_enabled_step(self, step_name: str) -> bool:
         return step_name in self._steps
@@ -150,6 +158,7 @@ class AtConfig(ConfigNode):
 
 class CleanConfig(ConfigNode):
     text_threshold: int
+    strip_thinking: bool
     bracket: bool
     parenthesis: bool
     emotion_tag: bool
@@ -360,6 +369,18 @@ class PluginConfig(ConfigNode):
     _plugin_name: str = "astrbot_plugin_outputpro_split"
 
     def __init__(self, cfg: AstrBotConfig, context: Context):
+        migrated_steps = False
+        for key in ("steps", "llm_steps"):
+            values = cfg.get("pipeline", {}).get(key)
+            if isinstance(values, list):
+                normalized = [str(value).split("(", 1)[0].strip() for value in values]
+                if normalized != values:
+                    cfg["pipeline"][key] = normalized
+                    migrated_steps = True
+        if migrated_steps:
+            save_config = getattr(cfg, "save_config", None)
+            if callable(save_config):
+                save_config()
         cfg.setdefault("qq_official", {})
         super().__init__(cfg)
         self.context = context

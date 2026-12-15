@@ -1,12 +1,12 @@
 {
     "pipeline": {
-        "description": "管道配置",
+        "description": "处理范围与步骤",
         "type": "object",
-        "hint": "管道配置，用于配置组件的启停和运行顺序",
+        "hint": "先选择哪些输出要经过处理，再决定是否只作用于模型回复。保留默认顺序适合大多数情况。",
         "items": {
             "lock_order": {
-                "description": "锁定顺序",
-                "hint": "锁定后将按内置顺序执行：图片外显 → 报错处理 → 消息拦截 → 解析艾特 → 文本清洗 → 文本替换 → 文转语音 → 文转图片 → 智能引用 → 合并转发 → 自动撤回 → 分段回复",
+                "description": "按默认顺序执行",
+                "hint": "开启后，插件按内置流程顺序运行启用的步骤；关闭后可自定义顺序。",
                 "type": "bool",
                 "default": true
             },
@@ -17,541 +17,101 @@
                 "default": false
             },
             "steps": {
-                "description": "启用的步骤",
-                "hint": "勾选表示启用该步骤；未锁定顺序时，将按当前列表顺序执行",
+                "description": "启用的输出处理",
+                "hint": "处理进入插件输出流程的消息。未启用的步骤不会运行。",
                 "type": "list",
                 "options": [
-                    "summary(图片外显)",
-                    "error(报错处理)",
-                    "block(消息拦截)",
-                    "at(解析艾特)",
-                    "clean(文本清洗)",
-                    "replace(文本替换)",
-                    "tts(文转语音)",
-                    "t2i(文转图片)",
-                    "reply(智能引用)",
-                    "forward(合并转发)",
-                    "recall(自动撤回)",
-                    "split(分段回复)"
+                    "summary",
+                    "error",
+                    "block",
+                    "at",
+                    "clean",
+                    "replace",
+                    "tts",
+                    "t2i",
+                    "reply",
+                    "forward",
+                    "recall",
+                    "split"
                 ],
                 "default": [
-                    "summary(图片外显)",
-                    "error(报错处理)",
-                    "block(消息拦截)",
-                    "at(解析艾特)",
-                    "clean(文本清洗)",
-                    "replace(文本替换)",
-                    "tts(文转语音)",
-                    "t2i(文转图片)",
-                    "reply(智能引用)",
-                    "forward(合并转发)",
-                    "recall(自动撤回)",
-                    "split(分段回复)"
-                ]
-            },
-            "llm_steps": {
-                "description": "仅作用于 LLM 回复的步骤",
-                "hint": "勾选后，该步骤仅在 LLM 回复时生效，普通插件消息不会经过该步骤",
-                "type": "list",
-                "options": [
-                    "summary(图片外显)",
-                    "error(报错处理)",
-                    "block(消息拦截)",
-                    "at(解析艾特)",
-                    "clean(文本清洗)",
-                    "replace(文本替换)",
-                    "tts(文转语音)",
-                    "t2i(文转图片)",
-                    "reply(智能引用)",
-                    "forward(合并转发)",
-                    "recall(自动撤回)",
-                    "split(分段回复)"
-                ],
-                "default": [
-                    "block(消息拦截)",
-                    "at(解析艾特)",
-                    "clean(文本清洗)",
-                    "replace(文本替换)",
-                    "tts(文转语音)",
-                    "reply(智能引用)",
-                    "split(分段回复)"
-                ]
-            }
-        }
-    },
-    "qq_official": {
-        "description": "【QQ 官方机器人兼容】",
-        "type": "object",
-        "hint": "仅作用于 qq_official / qq_official_webhook，不影响 OneBot。分段使用触发事件发送，保留原始回复上下文；多图和混合媒体自动拆成每条一个媒体，避免旧适配器丢失其余媒体。官方权限、回复时限和额度仍由 QQ 平台决定。其他插件主动发送及绕过结果装饰的流式消息不在本插件处理范围内。",
-        "items": {
-            "message_format": {
-                "description": "发送格式",
-                "type": "string",
-                "options": ["auto", "plain", "markdown"],
-                "default": "auto",
-                "hint": "auto 继承原结果/AstrBot 设置；plain 强制纯文本，适合没有原生 Markdown 权限的机器人；markdown 请求原生 Markdown，但不能绕过官方权限。分段继承相同设置。"
-            },
-            "max_text_segments": {
-                "description": "文本分段软上限",
-                "type": "int",
-                "default": 3,
-                "hint": "只在分段步骤生效时使用：超过此数量的尾段合并，文字不截断。0 不额外限制。多个媒体仍需逐条发送，因此最终请求数可能超过此值；这不是 QQ 官方额度，额度因场景/账号而异。"
-            },
-            "max_delay": {
-                "description": "单次分段等待上限（秒）",
-                "type": "float",
-                "default": 1.0,
-                "hint": "实际等待取分段延迟和此值的较小值，0 表示不等待，减少长延迟耗尽官方被动回复时限的风险。不模拟官方平台未提供的正在输入状态。"
-            },
-            "reply_fallback": {
-                "description": "原生引用不可用时",
-                "type": "string",
-                "options": ["text", "skip"],
-                "default": "text",
-                "hint": "新版 AstrBot 且事件提供有效 REFIDX 时使用原生引用；否则 text 在正文前附加最多 80 字的原消息摘要（不是原生引用），skip 跳过且不接管艾特概率。仅能依据官方实际推送给机器人的群消息判断插嘴，收不到的群消息无法计数。"
-            }
-        }
-    },
-    "summary": {
-        "description": "【图片外显】",
-        "hint": "为图片消息插入外显金句。外显指的是：在 QQ 群列表中，原本显示“[图片]”的位置会替换为更丰富的文本（仅 aiocqhttp 平台可用）。生效条件：消息链只含图片，可附带 At / AtAll / Reply 与空白文本；含可见文字时不处理。多张图片时只给第一张加外显。注意：其他插件通过主动发送接口（event.send / context.send_message）发出的图片不会经过本插件，无法附加外显；开启 pipeline.debug_logging 可在日志中查看每次跳过的具体原因",
-        "type": "object",
-        "items": {
-            "quotes": {
-                "description": "默认图片外显金句",
-                "hint": "随机抽取一句金句用于图片外显。可按需自行补充",
-                "type": "list",
-                "default": [
-                    "你已被移出群聊",
-                    "[群主女装图]",
-                    "哎呦，你干嘛~",
-                    "Ciallo～(∠・ω< )⌒☆"
-                ]
-            },
-            "quotes_files": {
-                "description": "金句文件路径",
-                "hint": "可在文件中维护金句。支持相对路径与绝对路径，请使用 / 作为路径分隔符。可填写多个路径，系统会与默认金句合并后随机抽取",
-                "type": "list",
-                "default": [
-                    "data/plugins/astrbot_plugin_outputpro_split/default_quotes.json"
-                ]
-            }
-        }
-    },
-    "error": {
-        "description": "【报错处理】",
-        "type": "object",
-        "hint": "全局拦截报错",
-        "items": {
-            "keywords": {
-                "description": "检测报错所用关键词",
-                "hint": "当 Bot 消息包含列表中任一关键词时，将触发拦截",
-                "type": "list",
-                "default": [
-                    "请求失败",
-                    "出现异常"
-                ]
-            },
-            "custom_msg": {
-                "description": "原对话的消息",
-                "hint": "当报错被拦截时，会在原对话中发送此消息。留空则不发送",
-                "type": "string",
-                "default": ""
-            },
-            "forward_umo": {
-                "description": "转发目标会话 ID",
-                "hint": "将报错信息转发到该会话。可用 sid 命令查看当前会话 ID。填 admin 表示转发给配置中的所有 Bot 管理员；留空则不转发",
-                "type": "string",
-                "default": "admin"
-            }
-        }
-    },
-    "block": {
-        "description": "【消息拦截】",
-        "type": "object",
-        "hint": "根据各种条件对消息进行拦截",
-        "items": {
-            "timeout": {
-                "description": "超时拦截秒数",
-                "hint": "若 Bot 回复耗时超过该阈值（秒），则判定为超时并拦截该消息。可缓解 LLM 响应过慢导致的“错位回复”问题",
-                "type": "int",
-                "slider": {
-                    "min": 0,
-                    "max": 180,
-                    "step": 1
-                },
-                "default": 0
-            },
-            "block_reread": {
-                "description": "拦截流口水的消息",
-                "type": "bool",
-                "hint": "一些劣质模型容易出现流口水现象，即一直回复相同的内容，此时可拦截此消息",
-                "default": true
-            },
-            "block_words": {
-                "description": "拦截关键词",
-                "hint": "当 Bot 消息包含列表中任一关键词时，将触发拦截",
-                "type": "list",
-                "default": [
-                    "抱歉",
-                    "您好",
-                    "请稍后",
-                    "隐私政策",
-                    "作为AI助手",
-                    "作为一个AI",
-                    "我理解您的感受",
-                    "让我来为您解释",
-                    "根据相关法规",
-                    "很抱歉给您带来不便",
-                    "感谢您的理解",
-                    "感谢您的耐心等待",
-                    "为您带来的不便深表歉意",
-                    "如有需要请随时联系",
-                    "如果您还有其他问题",
-                    "我将尽力为您提供帮助",
-                    "希望我的回答对您有所帮助",
-                    "该问题需要进一步核实",
-                    "请您理解并配合",
-                    "暂时无法提供相关信息",
-                    "不支持该请求",
-                    "不在支持范围内",
-                    "该内容暂不可用",
-                    "出于安全原因",
-                    "出于合规要求",
-                    "为保障您的账户安全",
-                    "为了保护您的隐私",
-                    "根据平台规则",
-                    "根据系统检测",
-                    "由系统自动生成"
-                ]
-            }
-        }
-    },
-    "at": {
-        "description": "【解析艾特】",
-        "type": "object",
-        "hint": "将消息句首的假艾特转换为真实艾特，并按概率决定保留或移除",
-        "default": true,
-        "items": {
-            "at_str": {
-                "description": "转换成字符串艾特",
-                "hint": "将艾特转换成普通文本（如 @username xxx），不会产生真实通知。两种形式都会与正文一起发送，不会独立分段。",
-                "type": "bool",
-                "default": true
-            },
-            "at_prob": {
-                "description": "艾特概率",
-                "hint": "未触发智能引用时，仅对有可见正文的群聊回复抽取随机值，小于该值带 @，否则不带 @。触发智能引用后，优先遵循“引用时包含艾特”：关闭则移除艾特并禁止概率补回，开启则包含艾特，不受概率影响。工具调用的空结果不补 @；设为 0 仅关闭概率控制。@ 固定跟正文一起发送。建议关闭 AstrBot 自带 At 和分段回复，避免二次处理。",
-                "type": "float",
-                "slider": {
-                    "min": 0,
-                    "max": 1,
-                    "step": 0.01
-                },
-                "default": 0.1
-            }
-        }
-    },
-    "clean": {
-        "description": "【文本清理】",
-        "type": "object",
-        "hint": "清理文本。注意清洗顺序：中括号内容 -> 小括号内容 -> 情绪标签 -> emoji -> 句首字符 -> 句尾字符 -> 整体清洗特殊符号",
-        "items": {
-            "text_threshold": {
-                "description": "文本清理长度阈值",
-                "hint": "仅当单个文本组件长度小于该值时执行清理；长度达到或超过该值会整段跳过。设为 0 则不执行文本清理。长 LLM 回复需要清理 Markdown 时建议调高到 1000。",
-                "type": "int",
-                "slider": {
-                    "min": 0,
-                    "max": 1000,
-                    "step": 50
-                },
-                "default": 150
-            },
-            "bracket": {
-                "description": "摘除中括号内容",
-                "hint": "即摘除消息中的 [...] ",
-                "type": "bool",
-                "default": true
-            },
-            "parenthesis": {
-                "description": "摘除小括号内容",
-                "hint": "摘除消息中的 (...) 内容，支持半角与全角括号",
-                "type": "bool",
-                "default": true
-            },
-            "emotion_tag": {
-                "description": "摘除情绪标签",
-                "hint": "摘除消息中的 &&...&& 内容；若不生效，可能被其他插件干扰",
-                "type": "bool",
-                "default": true
-            },
-            "emoji": {
-                "description": "清理 Emoji",
-                "hint": "清理文本中的 Emoji，对高频使用 Emoji 的模型效果更明显（如部分智谱模型）",
-                "type": "bool",
-                "default": true
-            },
-            "lead": {
-                "description": "去除句首字符",
-                "hint": "对某些喜欢输出前缀的模型有奇效，注意只去除句首字符",
-                "type": "list",
-                "default": [
-                    "print",
-                    ":",
-                    "："
-                ]
-            },
-            "tail": {
-                "description": "去除句尾字符",
-                "hint": "对某些喜欢输出句号的模型有奇效，注意只去除句尾字符",
-                "type": "list",
-                "default": [
-                    "。",
-                    "."
-                ]
-            },
-            "punctuation": {
-                "description": "整体清洗的特殊符号",
-                "hint": "填写正则表达式，例如 [#%~]。该规则会作用于整句文本",
-                "type": "string",
-                "default": "[#%~]"
-            }
-        }
-    },
-    "replace": {
-        "description": "【文本替换】",
-        "type": "object",
-        "hint": "替换消息中的特定词，如一些敏感词",
-        "items": {
-            "words": {
-                "description": "替换词对",
-                "hint": "格式为“旧词 新词”：旧词在前，中间空格分隔，新词在后（新词可留空，留空时使用默认替换词）",
-                "type": "list",
-                "default": [
-                    "示例旧词1 示例新词1",
-                    "示例旧词2"
-                ]
-            },
-            "default_new_word": {
-                "description": "默认替换词",
-                "hint": "当替换词对中不填新词时采用的替换词，默认为星号，星号个数等于旧词长度",
-                "type": "string",
-                "default": "*"
-            }
-        }
-    },
-    "tts": {
-        "description": "【文转语音】",
-        "type": "object",
-        "hint": "将文本回复转为语音。支持两种模式：优先使用所选 TTS 模型；未选择时走 QQ 声聊中转（可被其他平台复用）",
-        "items": {
-            "tts_provider_id": {
-                "description": "可选 TTS 模型",
-                "type": "string",
-                "_special": "select_provider_tts",
-                "hint": "选择后优先使用该 TTS Provider；留空时 QQ 官方群聊/C2C 优先使用当前会话选定的 TTS，其他平台沿用 QQ 声聊中转。官方频道/频道私信不支持语音时保留原文。",
-                "default": ""
-            },
-            "group_id": {
-                "description": "中转群群号",
-                "hint": "使用 QQ 声聊中转时填写。模型 TTS 模式下可留空",
-                "type": "string",
-                "default": ""
-            },
-            "character_id": {
-                "description": "默认 AI 语音角色",
-                "hint": "在 QQ 声聊中转模式下，将文本转为语音时使用该角色",
-                "type": "string",
-                "options": [
-                    "lucy-voice-laibixiaoxin",
-                    "lucy-voice-houge",
-                    "lucy-voice-silang",
-                    "lucy-voice-guangdong-f1",
-                    "lucy-voice-guangxi-m1",
-                    "lucy-voice-daji",
-                    "lucy-voice-lizeyan",
-                    "lucy-voice-suxinjiejie",
-                    "lucy-voice-m8",
-                    "lucy-voice-male1",
-                    "lucy-voice-male3",
-                    "lucy-voice-lvbu",
-                    "lucy-voice-xueling",
-                    "lucy-voice-f37",
-                    "lucy-voice-male2",
-                    "lucy-voice-female1",
-                    "lucy-voice-m14",
-                    "lucy-voice-f38",
-                    "lucy-voice-m101",
-                    "lucy-voice-female2",
-                    "lucy-voice-f36",
-                    "lucy-voice-f34"
+                    "summary",
+                    "error",
+                    "block",
+                    "at",
+                    "clean",
+                    "replace",
+                    "tts",
+                    "t2i",
+                    "reply",
+                    "forward",
+                    "recall",
+                    "split"
                 ],
                 "labels": [
-                    "小新",
-                    "猴哥",
-                    "四郎",
-                    "东北老妹儿",
-                    "广西大表哥",
-                    "妲己",
-                    "霸道总裁",
-                    "酥心御姐",
-                    "说书先生",
-                    "憨憨小弟",
-                    "憨厚老哥",
-                    "吕布",
-                    "元气少女",
-                    "文艺少女",
-                    "磁性大叔",
-                    "邻家小妹",
-                    "低沉男声",
-                    "傲娇少女",
-                    "爹系男友",
-                    "暖心姐姐",
-                    "温柔妹妹",
-                    "书香少女"
+                    "图片消息提示",
+                    "错误处理",
+                    "消息拦截",
+                    "艾特",
+                    "文本清理",
+                    "文本替换",
+                    "文字转语音",
+                    "长文本转图片",
+                    "智能引用",
+                    "合并转发",
+                    "自动撤回",
+                    "分段回复"
                 ],
-                "default": "lucy-voice-f36"
+                "render_type": "checkbox"
             },
-            "threshold": {
-                "description": "文本长度阈值",
-                "hint": "超过此长度的文本不会被转成语音发送",
-                "type": "int",
-                "slider": {
-                    "min": 0,
-                    "max": 300,
-                    "step": 10
-                },
-                "default": 50
-            },
-            "prob": {
-                "description": "触发 TTS 的概率",
-                "hint": "随机值小于该概率时触发 TTS",
-                "type": "float",
-                "slider": {
-                    "min": 0,
-                    "max": 1,
-                    "step": 0.01
-                },
-                "default": 0.1
-            }
-        }
-    },
-    "t2i": {
-        "description": "【文转图片】",
-        "type": "object",
-        "hint": "将长文本转为图片。本插件使用 pillowmd 渲染，轻量且稳定。建议开启前先关闭 AstrBot 自带的长文本转图功能",
-        "items": {
-            "threshold": {
-                "description": "文本长度阈值",
-                "hint": "当消息长度超过该阈值时，执行长文本转图处理",
-                "type": "int",
-                "slider": {
-                    "min": 0,
-                    "max": 1000,
-                    "step": 50
-                },
-                "default": 150
-            },
-            "pillowmd_style_dir": {
-                "description": "Pillowmd 样式目录",
-                "hint": "支持相对路径与绝对路径，请使用 / 作为路径分隔符",
-                "type": "string",
-                "default": "data/plugins/astrbot_plugin_outputpro_split/t2i_style"
-            },
-            "auto_page": {
-                "description": "自动分页",
-                "hint": "开启后，渲染器会按照黄金分割比进行分页",
-                "type": "bool",
-                "default": true
-            },
-            "clean_cache": {
-                "description": "自动清理缓存",
-                "hint": "开启后，重载插件时，会自动清空图片缓存",
-                "type": "bool",
-                "default": true
-            }
-        }
-    },
-    "reply": {
-        "description": "【智能引用】",
-        "type": "object",
-        "hint": "当 Bot 准备回复的消息被他人插入新消息时，自动引用目标消息",
-        "items": {
-            "threshold": {
-                "description": "引用阈值",
-                "hint": "设置被插入多少条群消息后触发引用，1 表示插入一条即引用。文字、图片等消息在唤醒检查阶段计数，无须触发 Bot；同一消息重复上报不重复计数，平台与 Bot 账号分别隔离。空工具结果不消耗引用机会；分段发送期间也会重新检查新插嘴。设为 0 关闭，建议关闭 AstrBot 自带 Reply 功能。",
-                "type": "int",
-                "slider": {
-                    "min": 0,
-                    "max": 4,
-                    "step": 1
-                },
-                "default": 1
-            },
-            "include_at": {
-                "description": "引用时包含艾特",
-                "hint": "智能引用实际触发时，本选项优先于艾特概率：关闭则移除真实艾特和字符串艾特，概率再高也不会补回；开启则引用时包含艾特，不受概率未命中影响，已有艾特不重复插入。没有触发智能引用时，才遵循解析艾特的概率设置。",
-                "type": "bool",
-                "default": false
-            }
-        }
-    },
-    "forward": {
-        "description": "【合并转发】",
-        "hint": "aiocqhttp 平台为合并转发，Telegram 平台为折叠引用；QQ 官方版没有原生合并转发接口，保留正文交由后续分段发送，已有转发节点展开为内容。",
-        "type": "object",
-        "items": {
-            "threshold": {
-                "description": "文本长度阈值",
-                "hint": "转发长度超过此阈值时执行转发操作",
-                "type": "int",
-                "slider": {
-                    "min": 0,
-                    "max": 1000,
-                    "step": 50
-                },
-                "default": 150
-            },
-            "node_name": {
-                "description": "转发节点昵称",
-                "hint": "转发消息时使用的昵称。留空则自动使用 Bot 当前昵称",
-                "type": "string",
-                "default": ""
-            }
-        }
-    },
-    "recall": {
-        "description": "【自动撤回】",
-        "hint": "检测发出的消息是否需要撤回，并按延时执行撤回。当前支持 aiocqhttp 与 Telegram；QQ 官方版不创建撤回任务，命中时记录一次警告并正常发送，敏感内容请使用消息拦截在发送前阻止。",
-        "type": "object",
-        "items": {
-            "keywords": {
-                "description": "触发撤回的关键词",
-                "hint": "消息中含有这些关键词时触发自动撤回操作",
+            "llm_steps": {
+                "description": "仅处理模型回复",
+                "hint": "勾选的步骤只处理模型回复；其他启用步骤仍可处理插件输出。",
                 "type": "list",
+                "options": [
+                    "summary",
+                    "error",
+                    "block",
+                    "at",
+                    "clean",
+                    "replace",
+                    "tts",
+                    "t2i",
+                    "reply",
+                    "forward",
+                    "recall",
+                    "split"
+                ],
                 "default": [
-                    "我是",
-                    "我叫",
-                    "我住在"
-                ]
-            },
-            "delay": {
-                "description": "撤回延时",
-                "hint": "消息发送后延迟多少秒执行撤回",
-                "type": "int",
-                "slider": {
-                    "min": 0,
-                    "max": 110,
-                    "step": 1
-                },
-                "default": 30
+                    "block",
+                    "at",
+                    "clean",
+                    "replace",
+                    "tts",
+                    "reply",
+                    "split"
+                ],
+                "labels": [
+                    "图片消息提示",
+                    "错误处理",
+                    "消息拦截",
+                    "艾特",
+                    "文本清理",
+                    "文本替换",
+                    "文字转语音",
+                    "长文本转图片",
+                    "智能引用",
+                    "合并转发",
+                    "自动撤回",
+                    "分段回复"
+                ],
+                "render_type": "checkbox"
             }
         }
     },
     "split": {
-        "description": "【分段回复】",
-        "hint": "将一条长消息按智能分段逻辑拆分为多段后依次发送",
+        "description": "分段回复",
+        "hint": "长回复按句子拆开发送。只需调整常用选项；高级规则和延迟方式也在此分组中。",
         "type": "object",
         "items": {
             "min_length": {
@@ -800,6 +360,502 @@
                     "、"
                 ]
             }
-        }
+        },
+        "collapsed": true
+    },
+    "at": {
+        "description": "艾特",
+        "type": "object",
+        "hint": "控制群聊回复是否将消息中的文字艾特转换为平台艾特，以及补充艾特的概率。",
+        "default": true,
+        "items": {
+            "at_str": {
+                "description": "转换成字符串艾特",
+                "hint": "将艾特转换成普通文本（如 @username xxx），不会产生真实通知。两种形式都会与正文一起发送，不会独立分段。",
+                "type": "bool",
+                "default": true
+            },
+            "at_prob": {
+                "description": "艾特概率",
+                "hint": "未触发智能引用时，仅对有可见正文的群聊回复抽取随机值，小于该值带 @，否则不带 @。触发智能引用后，优先遵循“引用时包含艾特”：关闭则移除艾特并禁止概率补回，开启则包含艾特，不受概率影响。工具调用的空结果不补 @；设为 0 仅关闭概率控制。@ 固定跟正文一起发送。建议关闭 AstrBot 自带 At 和分段回复，避免二次处理。",
+                "type": "float",
+                "slider": {
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.01
+                },
+                "default": 0.1
+            }
+        },
+        "collapsed": true
+    },
+    "reply": {
+        "description": "智能引用",
+        "type": "object",
+        "hint": "当别人插话后，让机器人引用相关消息。此功能依赖 AstrBot 实际收到那些消息。",
+        "items": {
+            "threshold": {
+                "description": "引用阈值",
+                "hint": "设置被插入多少条群消息后触发引用，1 表示插入一条即引用。文字、图片等消息在唤醒检查阶段计数，无须触发 Bot；同一消息重复上报不重复计数，平台与 Bot 账号分别隔离。空工具结果不消耗引用机会；分段发送期间也会重新检查新插嘴。设为 0 关闭，建议关闭 AstrBot 自带 Reply 功能。",
+                "type": "int",
+                "slider": {
+                    "min": 0,
+                    "max": 4,
+                    "step": 1
+                },
+                "default": 1
+            },
+            "include_at": {
+                "description": "引用时包含艾特",
+                "hint": "智能引用实际触发时，本选项优先于艾特概率：关闭则移除真实艾特和字符串艾特，概率再高也不会补回；开启则引用时包含艾特，不受概率未命中影响，已有艾特不重复插入。没有触发智能引用时，才遵循解析艾特的概率设置。",
+                "type": "bool",
+                "default": false
+            }
+        },
+        "collapsed": true
+    },
+    "clean": {
+        "description": "文本清理",
+        "type": "object",
+        "hint": "清理模型输出中常见的标签、括号、表情和标点。思维链标签默认会单独移除，不受普通文本长度上限影响。",
+        "items": {
+            "strip_thinking": {
+                "description": "移除思维链标签",
+                "hint": "清理 <think>、<thinking>、<reasoning>、<thought> 标签及其内容；即使正文超过普通清理字数上限也会生效。",
+                "type": "bool",
+                "default": true
+            },
+            "text_threshold": {
+                "description": "普通清理长度上限",
+                "hint": "超过此字数后跳过括号、表情、前后缀和标点清理；思维链移除不受影响。填 0 仅关闭这些普通清理。",
+                "type": "int",
+                "slider": {
+                    "min": 0,
+                    "max": 1000,
+                    "step": 50
+                },
+                "default": 150
+            },
+            "bracket": {
+                "description": "摘除中括号内容",
+                "hint": "即摘除消息中的 [...] ",
+                "type": "bool",
+                "default": true
+            },
+            "parenthesis": {
+                "description": "摘除小括号内容",
+                "hint": "摘除消息中的 (...) 内容，支持半角与全角括号",
+                "type": "bool",
+                "default": true
+            },
+            "emotion_tag": {
+                "description": "摘除情绪标签",
+                "hint": "摘除消息中的 &&...&& 内容；若不生效，可能被其他插件干扰",
+                "type": "bool",
+                "default": true
+            },
+            "emoji": {
+                "description": "清理 Emoji",
+                "hint": "清理文本中的 Emoji，对高频使用 Emoji 的模型效果更明显（如部分智谱模型）",
+                "type": "bool",
+                "default": true
+            },
+            "lead": {
+                "description": "去除句首字符",
+                "hint": "对某些喜欢输出前缀的模型有奇效，注意只去除句首字符",
+                "type": "list",
+                "default": [
+                    "print",
+                    ":",
+                    "："
+                ]
+            },
+            "tail": {
+                "description": "去除句尾字符",
+                "hint": "对某些喜欢输出句号的模型有奇效，注意只去除句尾字符",
+                "type": "list",
+                "default": [
+                    "。",
+                    "."
+                ]
+            },
+            "punctuation": {
+                "description": "整体清洗的特殊符号",
+                "hint": "填写正则表达式，例如 [#%~]。该规则会作用于整句文本",
+                "type": "string",
+                "default": "[#%~]"
+            }
+        },
+        "collapsed": true
+    },
+    "replace": {
+        "description": "文本替换",
+        "type": "object",
+        "hint": "将指定词语替换为你设置的内容。",
+        "items": {
+            "words": {
+                "description": "替换词对",
+                "hint": "格式为“旧词 新词”：旧词在前，中间空格分隔，新词在后（新词可留空，留空时使用默认替换词）",
+                "type": "list",
+                "default": [
+                    "示例旧词1 示例新词1",
+                    "示例旧词2"
+                ]
+            },
+            "default_new_word": {
+                "description": "默认替换词",
+                "hint": "当替换词对中不填新词时采用的替换词，默认为星号，星号个数等于旧词长度",
+                "type": "string",
+                "default": "*"
+            }
+        },
+        "collapsed": true
+    },
+    "block": {
+        "description": "消息拦截",
+        "type": "object",
+        "hint": "满足超时、复读或关键词规则时阻止消息发送。",
+        "items": {
+            "timeout": {
+                "description": "超时拦截秒数",
+                "hint": "若 Bot 回复耗时超过该阈值（秒），则判定为超时并拦截该消息。可缓解 LLM 响应过慢导致的“错位回复”问题",
+                "type": "int",
+                "slider": {
+                    "min": 0,
+                    "max": 180,
+                    "step": 1
+                },
+                "default": 0
+            },
+            "block_reread": {
+                "description": "拦截流口水的消息",
+                "type": "bool",
+                "hint": "一些劣质模型容易出现流口水现象，即一直回复相同的内容，此时可拦截此消息",
+                "default": true
+            },
+            "block_words": {
+                "description": "拦截关键词",
+                "hint": "当 Bot 消息包含列表中任一关键词时，将触发拦截",
+                "type": "list",
+                "default": [
+                    "抱歉",
+                    "您好",
+                    "请稍后",
+                    "隐私政策",
+                    "作为AI助手",
+                    "作为一个AI",
+                    "我理解您的感受",
+                    "让我来为您解释",
+                    "根据相关法规",
+                    "很抱歉给您带来不便",
+                    "感谢您的理解",
+                    "感谢您的耐心等待",
+                    "为您带来的不便深表歉意",
+                    "如有需要请随时联系",
+                    "如果您还有其他问题",
+                    "我将尽力为您提供帮助",
+                    "希望我的回答对您有所帮助",
+                    "该问题需要进一步核实",
+                    "请您理解并配合",
+                    "暂时无法提供相关信息",
+                    "不支持该请求",
+                    "不在支持范围内",
+                    "该内容暂不可用",
+                    "出于安全原因",
+                    "出于合规要求",
+                    "为保障您的账户安全",
+                    "为了保护您的隐私",
+                    "根据平台规则",
+                    "根据系统检测",
+                    "由系统自动生成"
+                ]
+            }
+        },
+        "collapsed": true
+    },
+    "error": {
+        "description": "错误处理",
+        "type": "object",
+        "hint": "拦截错误回复，或转发错误提示到指定会话。",
+        "items": {
+            "keywords": {
+                "description": "检测报错所用关键词",
+                "hint": "当 Bot 消息包含列表中任一关键词时，将触发拦截",
+                "type": "list",
+                "default": [
+                    "请求失败",
+                    "出现异常"
+                ]
+            },
+            "custom_msg": {
+                "description": "原对话的消息",
+                "hint": "当报错被拦截时，会在原对话中发送此消息。留空则不发送",
+                "type": "string",
+                "default": ""
+            },
+            "forward_umo": {
+                "description": "转发目标会话 ID",
+                "hint": "将报错信息转发到该会话。可用 sid 命令查看当前会话 ID。填 admin 表示转发给配置中的所有 Bot 管理员；留空则不转发",
+                "type": "string",
+                "default": "admin"
+            }
+        },
+        "collapsed": true
+    },
+    "summary": {
+        "description": "图片消息提示",
+        "hint": "为符合条件的图片回复添加群聊列表预览文案。该能力目前仅适用于 aiocqhttp。",
+        "type": "object",
+        "items": {
+            "quotes": {
+                "description": "默认图片外显金句",
+                "hint": "随机抽取一句金句用于图片外显。可按需自行补充",
+                "type": "list",
+                "default": [
+                    "你已被移出群聊",
+                    "[群主女装图]",
+                    "哎呦，你干嘛~",
+                    "Ciallo～(∠・ω< )⌒☆"
+                ]
+            },
+            "quotes_files": {
+                "description": "金句文件路径",
+                "hint": "可在文件中维护金句。支持相对路径与绝对路径，请使用 / 作为路径分隔符。可填写多个路径，系统会与默认金句合并后随机抽取",
+                "type": "list",
+                "default": [
+                    "data/plugins/astrbot_plugin_outputpro_split/default_quotes.json"
+                ]
+            }
+        },
+        "collapsed": true
+    },
+    "t2i": {
+        "description": "长文本转图片",
+        "type": "object",
+        "hint": "将较长的文字渲染成图片。建议关闭 AstrBot 自带的长文本转图，避免重复转换。",
+        "items": {
+            "threshold": {
+                "description": "文本长度阈值",
+                "hint": "当消息长度超过该阈值时，执行长文本转图处理",
+                "type": "int",
+                "slider": {
+                    "min": 0,
+                    "max": 1000,
+                    "step": 50
+                },
+                "default": 150
+            },
+            "pillowmd_style_dir": {
+                "description": "Pillowmd 样式目录",
+                "hint": "支持相对路径与绝对路径，请使用 / 作为路径分隔符",
+                "type": "string",
+                "default": "data/plugins/astrbot_plugin_outputpro_split/t2i_style"
+            },
+            "auto_page": {
+                "description": "自动分页",
+                "hint": "开启后，渲染器会按照黄金分割比进行分页",
+                "type": "bool",
+                "default": true
+            },
+            "clean_cache": {
+                "description": "自动清理缓存",
+                "hint": "开启后，重载插件时，会自动清空图片缓存",
+                "type": "bool",
+                "default": true
+            }
+        },
+        "collapsed": true
+    },
+    "tts": {
+        "description": "文字转语音",
+        "type": "object",
+        "hint": "使用已配置的语音服务朗读回复。",
+        "items": {
+            "tts_provider_id": {
+                "description": "可选 TTS 模型",
+                "type": "string",
+                "_special": "select_provider_tts",
+                "hint": "选择后优先使用该 TTS Provider；留空时 QQ 官方群聊/C2C 优先使用当前会话选定的 TTS，其他平台沿用 QQ 声聊中转。官方频道/频道私信不支持语音时保留原文。",
+                "default": ""
+            },
+            "group_id": {
+                "description": "中转群群号",
+                "hint": "使用 QQ 声聊中转时填写。模型 TTS 模式下可留空",
+                "type": "string",
+                "default": ""
+            },
+            "character_id": {
+                "description": "默认 AI 语音角色",
+                "hint": "在 QQ 声聊中转模式下，将文本转为语音时使用该角色",
+                "type": "string",
+                "options": [
+                    "lucy-voice-laibixiaoxin",
+                    "lucy-voice-houge",
+                    "lucy-voice-silang",
+                    "lucy-voice-guangdong-f1",
+                    "lucy-voice-guangxi-m1",
+                    "lucy-voice-daji",
+                    "lucy-voice-lizeyan",
+                    "lucy-voice-suxinjiejie",
+                    "lucy-voice-m8",
+                    "lucy-voice-male1",
+                    "lucy-voice-male3",
+                    "lucy-voice-lvbu",
+                    "lucy-voice-xueling",
+                    "lucy-voice-f37",
+                    "lucy-voice-male2",
+                    "lucy-voice-female1",
+                    "lucy-voice-m14",
+                    "lucy-voice-f38",
+                    "lucy-voice-m101",
+                    "lucy-voice-female2",
+                    "lucy-voice-f36",
+                    "lucy-voice-f34"
+                ],
+                "labels": [
+                    "小新",
+                    "猴哥",
+                    "四郎",
+                    "东北老妹儿",
+                    "广西大表哥",
+                    "妲己",
+                    "霸道总裁",
+                    "酥心御姐",
+                    "说书先生",
+                    "憨憨小弟",
+                    "憨厚老哥",
+                    "吕布",
+                    "元气少女",
+                    "文艺少女",
+                    "磁性大叔",
+                    "邻家小妹",
+                    "低沉男声",
+                    "傲娇少女",
+                    "爹系男友",
+                    "暖心姐姐",
+                    "温柔妹妹",
+                    "书香少女"
+                ],
+                "default": "lucy-voice-f36"
+            },
+            "threshold": {
+                "description": "文本长度阈值",
+                "hint": "超过此长度的文本不会被转成语音发送",
+                "type": "int",
+                "slider": {
+                    "min": 0,
+                    "max": 300,
+                    "step": 10
+                },
+                "default": 50
+            },
+            "prob": {
+                "description": "触发 TTS 的概率",
+                "hint": "随机值小于该概率时触发 TTS",
+                "type": "float",
+                "slider": {
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.01
+                },
+                "default": 0.1
+            }
+        },
+        "collapsed": true
+    },
+    "forward": {
+        "description": "合并转发",
+        "hint": "在平台支持时将长回复整理为合并转发或折叠引用。",
+        "type": "object",
+        "items": {
+            "threshold": {
+                "description": "文本长度阈值",
+                "hint": "转发长度超过此阈值时执行转发操作",
+                "type": "int",
+                "slider": {
+                    "min": 0,
+                    "max": 1000,
+                    "step": 50
+                },
+                "default": 150
+            },
+            "node_name": {
+                "description": "转发节点昵称",
+                "hint": "转发消息时使用的昵称。留空则自动使用 Bot 当前昵称",
+                "type": "string",
+                "default": ""
+            }
+        },
+        "collapsed": true
+    },
+    "recall": {
+        "description": "自动撤回",
+        "hint": "发送后按关键词和延迟撤回消息。支持情况因平台而异。",
+        "type": "object",
+        "items": {
+            "keywords": {
+                "description": "触发撤回的关键词",
+                "hint": "消息中含有这些关键词时触发自动撤回操作",
+                "type": "list",
+                "default": [
+                    "我是",
+                    "我叫",
+                    "我住在"
+                ]
+            },
+            "delay": {
+                "description": "撤回延时",
+                "hint": "消息发送后延迟多少秒执行撤回",
+                "type": "int",
+                "slider": {
+                    "min": 0,
+                    "max": 110,
+                    "step": 1
+                },
+                "default": 30
+            }
+        },
+        "collapsed": true
+    },
+    "qq_official": {
+        "description": "QQ 官方机器人",
+        "type": "object",
+        "hint": "仅影响 QQ 官方机器人平台。发送权限、时限和媒体规则仍由 QQ 开放平台决定。",
+        "items": {
+            "message_format": {
+                "description": "发送格式",
+                "type": "string",
+                "options": [
+                    "auto",
+                    "plain",
+                    "markdown"
+                ],
+                "default": "auto",
+                "hint": "auto 继承原结果/AstrBot 设置；plain 强制纯文本，适合没有原生 Markdown 权限的机器人；markdown 请求原生 Markdown，但不能绕过官方权限。分段继承相同设置。"
+            },
+            "max_text_segments": {
+                "description": "文本分段软上限",
+                "type": "int",
+                "default": 3,
+                "hint": "只在分段步骤生效时使用：超过此数量的尾段合并，文字不截断。0 不额外限制。多个媒体仍需逐条发送，因此最终请求数可能超过此值；这不是 QQ 官方额度，额度因场景/账号而异。"
+            },
+            "max_delay": {
+                "description": "单次分段等待上限（秒）",
+                "type": "float",
+                "default": 1.0,
+                "hint": "实际等待取分段延迟和此值的较小值，0 表示不等待，减少长延迟耗尽官方被动回复时限的风险。不模拟官方平台未提供的正在输入状态。"
+            },
+            "reply_fallback": {
+                "description": "原生引用不可用时",
+                "type": "string",
+                "options": [
+                    "text",
+                    "skip"
+                ],
+                "default": "text",
+                "hint": "新版 AstrBot 且事件提供有效 REFIDX 时使用原生引用；否则 text 在正文前附加最多 80 字的原消息摘要（不是原生引用），skip 跳过且不接管艾特概率。仅能依据官方实际推送给机器人的群消息判断插嘴，收不到的群消息无法计数。"
+            }
+        },
+        "collapsed": true
     }
 }

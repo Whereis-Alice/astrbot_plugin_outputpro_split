@@ -14,6 +14,11 @@ from .base import BaseStep
 class CleanStep(BaseStep):
     name = StepName.CLEAN
 
+    _THINKING_TOKEN_RE = re.compile(
+        r"<\s*(/?)\s*(think|thinking|reasoning|thought)\b[^>]*>",
+        re.IGNORECASE,
+    )
+
     def __init__(self, config: PluginConfig):
         super().__init__(config)
         self.cfg = config.clean
@@ -27,6 +32,32 @@ class CleanStep(BaseStep):
         if len(escaped) <= limit:
             return escaped
         return f"{escaped[:limit]}...<共{len(text)}字符>"
+
+    @classmethod
+    def _strip_thinking_blocks(cls, text: str) -> str:
+        """Remove tagged reasoning blocks, including nested and unclosed blocks."""
+        result: list[str] = []
+        open_tags: list[str] = []
+        cursor = 0
+
+        for match in cls._THINKING_TOKEN_RE.finditer(text):
+            closing, tag = match.group(1), match.group(2).lower()
+            if not open_tags:
+                result.append(text[cursor : match.start()])
+
+            if closing:
+                if not open_tags:
+                    result.append(match.group(0))
+                elif tag in open_tags:
+                    open_index = len(open_tags) - 1 - open_tags[::-1].index(tag)
+                    del open_tags[open_index:]
+            elif not match.group(0).rstrip().endswith("/>"):
+                open_tags.append(tag)
+            cursor = match.end()
+
+        if not open_tags:
+            result.append(text[cursor:])
+        return "".join(result)
 
     async def handle(self, ctx: OutContext) -> StepResult:
         removed: dict[str, list[str]] = defaultdict(list)
@@ -61,7 +92,7 @@ class CleanStep(BaseStep):
                 punctuation_re is not None or not punctuation_pattern,
             )
 
-        if threshold <= 0:
+        if threshold <= 0 and not self.cfg.strip_thinking:
             if debug_logging:
                 logger.info(
                     "[OutputProSplit][Clean] 跳过全部文本清理: text_threshold=%s 表示禁用",
@@ -77,6 +108,18 @@ class CleanStep(BaseStep):
                         index,
                         type(seg).__name__,
                     )
+                continue
+
+            original_text = seg.text or ""
+            if self.cfg.strip_thinking:
+                seg.text = self._strip_thinking_blocks(original_text)
+                if debug_logging and seg.text != original_text:
+                    logger.info(
+                        "[OutputProSplit][Clean] 移除思维链残留: text=%r",
+                        self._preview(original_text),
+                    )
+
+            if threshold <= 0:
                 continue
 
             original_text = seg.text or ""

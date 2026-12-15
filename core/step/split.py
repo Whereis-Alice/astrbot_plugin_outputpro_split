@@ -461,13 +461,29 @@ class SplitStep(BaseStep):
                 if sent is False:
                     raise RuntimeError("未找到匹配的会话平台")
                 ReplyStep.commit_reply(segment_ctx)
-                delay = self._calc_delay(segment.text)
+            except Exception as exc:
+                logger.error(
+                    "[OutputProSplit] 第%s/%s段发送失败，停止后续发送: %s",
+                    idx,
+                    len(segments),
+                    exc,
+                    exc_info=True,
+                )
+                ctx.chain.clear()
+                return StepResult(
+                    ok=False,
+                    abort=True,
+                    msg="分段消息发送失败，已停止后续发送",
+                )
+
+            delay = self._calc_delay(segment.text)
+            try:
                 if self.cfg.show_typing:
                     await self.typing.sleep(ctx, delay)
                 else:
                     await asyncio.sleep(delay)
             except Exception as exc:
-                logger.error("[OutputProSplit] 第%s/%s段发送失败: %s", idx, len(segments), exc)
+                logger.warning("[OutputProSplit] 分段等待失败，继续发送: %s", exc)
 
         ctx.chain.clear()
         ctx.chain.extend(segments[-1].components)

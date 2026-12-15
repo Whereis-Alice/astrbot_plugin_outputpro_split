@@ -411,6 +411,24 @@ def test_empty_tool_result_stays_empty_on_official():
     asyncio.run(scenario())
 
 
+def test_legacy_temporary_images_are_removed_after_the_send_window(tmp_path, monkeypatch):
+    async def scenario():
+        from core.official import OfficialSupport
+
+        monkeypatch.setattr("core.official.asyncio.sleep", AsyncMock())
+        path = tmp_path / "temporary-image.png"
+        path.write_bytes(b"image")
+        support = OfficialSupport(make_config())
+        support._schedule_temp_cleanup(str(path))
+
+        await asyncio.gather(*support._temp_cleanup_tasks)
+
+        assert not path.exists()
+        assert not support._temp_images
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("scene", ["group", "c2c", "guild", "guild_dm"])
 def test_installed_sdk_sends_real_payload_with_original_anchor(
     scene, tmp_path, monkeypatch

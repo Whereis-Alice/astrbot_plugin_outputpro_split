@@ -32,8 +32,8 @@ citeDistance: 28
 
 pageLineColor: [214, 202, 181]
 pageLineStyle: "full_line"
-unorderedListDotColor: [54, 83, 121]
-orderedListDotColor: [54, 83, 121]
+unorderedListDotColor: [0, 0, 0, 0]
+orderedListDotColor: [0, 0, 0, 0]
 orderedListNumberColor: [54, 83, 121]
 
 citeUnderpainting: [255, 248, 223, 210]

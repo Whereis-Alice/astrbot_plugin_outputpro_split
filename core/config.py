@@ -119,7 +119,9 @@ class PipelineConfig(ConfigNode):
             values = data.get(key)
             if isinstance(values, list):
                 normalized = [
-                    str(value).split("(", 1)[0].strip() for value in values
+                    step
+                    for value in values
+                    if (step := str(value).split("(", 1)[0].strip()) != "typo"
                 ]
                 if normalized != values:
                     data[key] = normalized
@@ -373,7 +375,11 @@ class PluginConfig(ConfigNode):
         for key in ("steps", "llm_steps"):
             values = cfg.get("pipeline", {}).get(key)
             if isinstance(values, list):
-                normalized = [str(value).split("(", 1)[0].strip() for value in values]
+                normalized = [
+                    step
+                    for value in values
+                    if (step := str(value).split("(", 1)[0].strip()) != "typo"
+                ]
                 if normalized != values:
                     cfg["pipeline"][key] = normalized
                     migrated_steps = True

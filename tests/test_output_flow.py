@@ -261,8 +261,8 @@ def test_pipeline_steps_migrate_from_labeled_values_to_checkbox_values():
         section: {key: value["default"] for key, value in node["items"].items()}
         for section, node in schema.items()
     }
-    data["pipeline"]["steps"] = ["split(分段回复)", "clean(文本清理)"]
-    data["pipeline"]["llm_steps"] = ["split(分段回复)"]
+    data["pipeline"]["steps"] = ["split(分段回复)", "typo(错字模拟)", "clean(文本清理)"]
+    data["pipeline"]["llm_steps"] = ["split(分段回复)", "typo(错字模拟)"]
 
     class PersistingConfig(dict):
         def __init__(self, value):
